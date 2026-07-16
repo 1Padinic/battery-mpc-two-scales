@@ -1,0 +1,10 @@
+numpy>=1.24
+scipy>=1.10
+matplotlib>=3.7
+casadi>=3.6
+pytest>=7.0
+
+# optional — electrochemical validation + degradation proofs (PyBAMM parts)
+# pybamm==24.9.0
+# optional — automated MPC weight tuning
+# optuna>=3.0

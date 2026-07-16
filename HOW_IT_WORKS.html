@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it works — the algorithms and the code, module by module</title>
+<style>
+  :root{
+    --ink:#111827; --mut:#6b7280; --line:#d1d5db;
+    --blue:#2563eb; --blue-bg:#dbeafe;
+    --green:#16a34a; --green-bg:#dcfce7;
+    --red:#dc2626; --red-bg:#fee2e2;
+    --amber:#d97706; --amber-bg:#fef3c7;
+    --teal:#0d9488; --teal-bg:#ccfbf1;
+    --violet:#7c3aed; --violet-bg:#ede9fe;
+    --code-bg:#0f172a; --code-ink:#e2e8f0;
+  }
+  *{box-sizing:border-box}
+  body{font:15px/1.58 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       color:var(--ink); max-width:1000px; margin:0 auto; padding:28px 20px 90px}
+  h1{font-size:27px; margin:8px 0 2px}
+  h2{font-size:20.5px; margin:48px 0 4px; padding-top:20px; border-top:2.5px solid var(--ink)}
+  h2 .file{font:13px ui-monospace,SFMono-Regular,Menlo,monospace; color:#fff; background:var(--ink);
+           padding:2px 8px; border-radius:6px; vertical-align:2px; margin-left:8px}
+  h3{font-size:15.5px; margin:22px 0 6px}
+  p{margin:8px 0}
+  .sub{color:var(--mut); margin:0 0 10px}
+  .flow{display:flex; align-items:stretch; gap:0; flex-wrap:wrap; margin:14px 0}
+  .box{border:1.6px solid var(--ink); border-radius:10px; padding:9px 12px; min-width:130px;
+       background:#fff; flex:1}
+  .box b{display:block; font-size:13.5px}
+  .box span{font-size:12.5px; color:#374151}
+  .arr{display:flex; align-items:center; padding:0 7px; font-size:20px; color:var(--ink)}
+  .arr small{font-size:10.5px; color:var(--mut)}
+  .b-blue{background:var(--blue-bg)} .b-green{background:var(--green-bg)}
+  .b-red{background:var(--red-bg)}   .b-amber{background:var(--amber-bg)}
+  .b-teal{background:var(--teal-bg)} .b-violet{background:var(--violet-bg)}
+  .b-gray{background:#f3f4f6}
+  pre{background:var(--code-bg); color:var(--code-ink); border-radius:10px; padding:14px 16px;
+      font:12.8px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+      overflow-x:auto; margin:10px 0}
+  pre em{color:#7dd3fc; font-style:normal}        /* keywords */
+  pre i{color:#86efac; font-style:normal}          /* comments */
+  pre b{color:#fca5a5; font-weight:600}            /* important */
+  .eq{background:#f8fafc; border:1px solid var(--line); border-radius:8px; padding:9px 14px;
+      font:13.5px ui-monospace,Menlo,monospace; margin:8px 0; overflow-x:auto}
+  table{border-collapse:collapse; margin:10px 0; font-size:13.3px; width:100%}
+  td,th{border:1px solid var(--line); padding:5px 10px; text-align:left; vertical-align:top}
+  th{background:#f3f4f6}
+  .two{display:grid; grid-template-columns:1fr 1fr; gap:16px}
+  @media(max-width:760px){.two{grid-template-columns:1fr}}
+  .note{border-left:3px solid var(--amber); background:var(--amber-bg); padding:8px 12px;
+        border-radius:0 8px 8px 0; font-size:13.5px; margin:10px 0}
+  .why{border-left:3px solid var(--blue); background:#eff6ff; padding:8px 12px;
+       border-radius:0 8px 8px 0; font-size:13.5px; margin:10px 0}
+  .toc{background:#f8fafc; border:1px solid var(--line); border-radius:10px; padding:12px 18px;
+       font-size:13.5px; columns:2; column-gap:30px}
+  .toc a{color:var(--blue); text-decoration:none; display:block; margin:2px 0}
+  @media(max-width:700px){.toc{columns:1}}
+  .hz{display:flex; gap:3px; margin:10px 0 2px; align-items:center; flex-wrap:wrap}
+  .cell{width:34px; height:26px; border:1px solid #93c5fd; background:var(--blue-bg);
+        border-radius:4px; font-size:10px; display:flex; align-items:center; justify-content:center; color:#1e40af}
+  .cell.on{background:var(--blue); color:#fff; font-weight:700; border-color:var(--blue)}
+  .cell.off{opacity:.35}
+  .hz .tag{font-size:11.5px; color:var(--mut); margin-left:8px}
+</style>
+</head>
+<body>
+
+<h1>How it works</h1>
+<p class="sub">The algorithms first, then the code that implements them — module by
+module, written for a technically curious reader who is not a control engineer.
+Companion to <b>REPORT.md</b>.</p>
+
+<div class="toc">
+<a href="#map">0 · The big picture</a>
+<a href="#mpc">1 · Primer: what model predictive control is</a>
+<a href="#kalman">2 · Primer: why SOC needs a Kalman filter</a>
+<a href="#plant">3 · The simulated cell — battery_model.py</a>
+<a href="#ekf">4 · The estimator — ekf.py</a>
+<a href="#nmpc">5 · The charging controller — nmpc.py</a>
+<a href="#loop">6 · The closed loop &amp; the CC-CV baseline — simulate.py</a>
+<a href="#pybamm">7 · The wrong-model stress test — pybamm_plant.py</a>
+<a href="#bess">8 · The grid dispatcher — bess_dispatch.py</a>
+<a href="#longrun">9 · The 150-day fair test — run_bess_longrun.py</a>
+<a href="#degrade">10 · The degradation proof — run_cell_degradation_proof.py</a>
+<a href="#tuning">11 · Automatic tuning — tune_weights_optuna.py</a>
+<a href="#tests">12 · What the 22 tests actually check</a>
+<a href="#glossary">13 · Glossary</a>
+</div>
+
+<!-- ================================================================ -->
+<h2 id="map">0 · The big picture</h2>
+<p>The project is two control systems plus one experiment that connects them.
+<b>Part 1</b> (blue/green/red): charge a single lithium-ion cell as fast as physics
+allows without damaging it. <b>Part 2</b> (teal): make a 20&nbsp;MWh battery plant earn
+money on the power market without wearing itself out. <b>The bridge</b> (violet): replay
+Part 2's decisions on Part 1's kind of physics and check that "health-aware" is real.</p>
+
+<div class="flow">
+  <div class="box b-blue"><b>battery_model.py</b><span>a simulated "real" cell — keeps the
+  true state secret, hands out only noisy sensor readings</span></div>
+  <div class="arr">→<small>noisy V, T</small></div>
+  <div class="box b-green"><b>ekf.py</b><span>estimates the hidden state of charge from
+  those readings</span></div>
+  <div class="arr">→<small>x&#770;</small></div>
+  <div class="box b-red"><b>nmpc.py</b><span>plans the next 100 s of current, applies the
+  first 5 s, repeats</span></div>
+  <div class="arr">→<small>current I</small></div>
+  <div class="box b-gray"><b>simulate.py</b><span>wires the three together; also implements
+  the CC-CV baseline and the honesty metrics</span></div>
+</div>
+<div class="flow">
+  <div class="box b-violet"><b>pybamm_plant.py</b><span>replaces the simulated cell with a
+  physics-based electrochemical model the controller was never designed for</span></div>
+  <div class="box b-teal"><b>bess_dispatch.py + run_bess_longrun.py</b><span>the same
+  plan/apply/re-plan idea, re-aimed at buying and selling energy for a 20 MWh plant</span></div>
+  <div class="box b-violet"><b>run_cell_degradation_proof.py</b><span>replays the plant's
+  trading decisions on one aging cell and measures the damage</span></div>
+</div>
+
+<!-- ================================================================ -->
+<h2 id="mpc">1 · Primer: what model predictive control is</h2>
+
+<p>Every controller answers the same question — <i>what should the actuator do right
+now?</i> — but they differ in how far ahead they think.</p>
+
+<p>A thermostat doesn't think ahead at all: too cold → heat on. CC-CV charging is the
+same species: voltage below the limit → full current. These <b>reactive</b> rules act on
+what has <i>already happened</i>. A <b>model predictive controller</b> acts on what is
+<i>about to happen</i>. It is the chess player's habit applied to control: consider your
+possible next moves, mentally play out where each leads, pick the best line — then make
+only the <i>first</i> move, watch what actually happens, and think again.</p>
+
+<div class="flow">
+  <div class="box b-green"><b>1 · MEASURE</b><span>where is the system right now? (from
+  sensors, or from the estimator of §2)</span></div>
+  <div class="arr">→</div>
+  <div class="box b-red"><b>2 · PREDICT + OPTIMIZE</b><span>using a math model, try out
+  candidate sequences of the next N control moves; score each with the cost function;
+  keep the best one that breaks no constraint</span></div>
+  <div class="arr">→</div>
+  <div class="box b-blue"><b>3 · APPLY FIRST MOVE ONLY</b><span>the rest of the plan is a
+  forecast, not a commitment</span></div>
+  <div class="arr">→</div>
+  <div class="box b-gray"><b>4 · SLIDE &amp; REPEAT</b><span>next tick, start over from
+  the <i>new</i> measurement</span></div>
+</div>
+
+<p>The sliding window is called the <b>receding horizon</b>. Visually — each row is one
+control instant; the solid square is the move actually applied, the pale ones are the
+plan that gets thrown away and re-computed:</p>
+
+<div class="hz">
+  <div class="cell on">k</div><div class="cell">k+1</div><div class="cell">k+2</div>
+  <div class="cell">k+3</div><div class="cell">k+4</div><div class="cell">…</div>
+  <div class="cell">k+N</div><span class="tag">plan made at time k — apply move k</span>
+</div>
+<div class="hz">
+  <div class="cell off">·</div><div class="cell on">k+1</div><div class="cell">k+2</div>
+  <div class="cell">k+3</div><div class="cell">k+4</div><div class="cell">…</div>
+  <div class="cell">k+N+1</div><span class="tag">re-plan at k+1 from fresh state — apply move k+1</span>
+</div>
+
+<div class="why"><b>Why throw away a perfectly good plan?</b> Because the model is never
+exactly right and the world is never exactly predictable. Re-planning from the true,
+measured state every step means model errors never get a chance to accumulate — this is
+what makes MPC a <i>feedback</i> controller rather than a script. In Part 1 the "world
+surprise" is sensor noise and (later) wrong physics; in Part 2 it is wrong price and
+solar forecasts. Same cure both times.</div>
+
+<h3>The cost function — how you tell the optimizer what you want</h3>
+<p>The optimizer needs a single number to minimize. You build it as a weighted sum of
+squared "unhappinesses": distance from the goal, wear on the equipment, roughness of the
+actuation. Squaring does two jobs — it makes negative and positive errors equally bad,
+and it punishes one big deviation much more than many small ones. The weights are the
+knobs: raise the health weight and the controller trades speed for gentleness — same
+code, different personality. Section 5 shows the exact cost used here, term by term.</p>
+
+<h3>Constraints — hard vs soft</h3>
+<table>
+<tr><th></th><th>hard constraint</th><th>soft constraint</th></tr>
+<tr><td>meaning</td><td>can never be crossed, even on paper</td>
+    <td>may be bent slightly, at a steep price in the cost</td></tr>
+<tr><td>used for</td><td>current limit ±10 A (a charger physically cannot exceed its
+    rating)</td><td>voltage 4.2 V and temperature 45 °C limits</td></tr>
+<tr><td>mechanism</td><td>bound on the decision variable</td>
+    <td>a helper variable s ≥ 0 ("slack") is added: V ≤ V_max <b>+ s</b>, and s² enters
+    the cost with a huge weight</td></tr>
+<tr><td>why</td><td>—</td><td>if a noisy start makes the strict problem impossible, the
+    solver would return nothing at all. With slacks it always returns the best feasible
+    compromise — and the huge weight keeps s at zero except in genuine emergencies.</td></tr>
+</table>
+
+<h3>How the optimization is actually solved</h3>
+<p>The plan-search is not brute force. The battery model is written as equations, the
+cost and constraints as functions of the decision variables, and the whole thing handed
+to a numerical solver. Two are used in this project:</p>
+<table>
+<tr><th>solver</th><th>for</th><th>how it works, in one sentence</th><th>speed here</th></tr>
+<tr><td><b>IPOPT</b> (via CasADi)</td><td>the cell NMPC — nonlinear because the
+OCV(SOC) curve and heating (I²R) are nonlinear</td><td>an <i>interior-point</i> method: it
+walks downhill through the strict inside of the feasible region, letting a barrier push it
+away from the constraint walls, using exact derivatives that CasADi generates
+automatically</td><td>10–50 ms per solve; warm-started from last plan; runs every 5 s</td></tr>
+<tr><td><b>HiGHS</b> (via SciPy)</td><td>the grid dispatch — linear, because revenue and
+wear are both linear in power</td><td>a linear-programming solver: the optimum of a linear
+objective over linear constraints sits at a corner of the feasible polytope, and it finds
+that corner directly</td><td>~1 ms for a 96-interval day; re-runs hourly</td></tr>
+</table>
+
+<!-- ================================================================ -->
+<h2 id="kalman">2 · Primer: why SOC needs a Kalman filter</h2>
+
+<p>State of charge — the battery's fuel gauge — cannot be measured. There is no SOC
+sensor; there is a current sensor and a voltage sensor. Two obvious recipes exist and
+both fail alone:</p>
+
+<table>
+<tr><th>naive method</th><th>idea</th><th>fatal flaw</th></tr>
+<tr><td><b>Coulomb counting</b></td><td>integrate current: whatever flowed in must be in
+there</td><td>integration accumulates forever — a 1% current-sensor bias drifts the
+estimate without bound, and you must know the starting SOC exactly</td></tr>
+<tr><td><b>Voltage lookup</b></td><td>the open-circuit voltage OCV depends on SOC; read
+voltage, invert the curve</td><td>only valid when the cell has rested for hours (under
+load the voltage includes overpotentials), noisy, and nearly useless on the flat middle
+part of the curve</td></tr>
+</table>
+
+<p>The Kalman filter fuses them so each covers the other's weakness. It keeps a running
+estimate <i>plus a running uncertainty</i> about that estimate, and cycles two steps:</p>
+
+<div class="flow">
+  <div class="box b-green"><b>PREDICT</b><span>advance the estimate with the model and the
+  measured current (Coulomb counting) — and <i>grow</i> the uncertainty, because the model
+  isn't perfect</span></div>
+  <div class="arr">→</div>
+  <div class="box b-green"><b>UPDATE</b><span>compare the voltage the model <i>expected</i>
+  with the voltage actually measured; move the estimate toward reality in proportion to
+  the <b>Kalman gain</b> — and <i>shrink</i> the uncertainty</span></div>
+</div>
+
+<p>The gain is the elegant part: it is computed each step from the two uncertainties. If
+the model has been trusted too long (uncertainty grew), the gain is large and the voltage
+measurement corrects hard; if the sensor is noisy relative to the model, the gain is
+small and the correction is gentle. Nobody tunes a "blend ratio" by hand — it falls out
+of the covariance algebra.</p>
+
+<p>One wrinkle gives the filter its "E": the classic Kalman filter needs linear
+equations, but voltage depends on SOC through the <i>curved</i> OCV function. The
+<b>Extended</b> Kalman filter simply re-linearizes the curve at the current estimate every
+step — it uses the local slope dOCV/dz as if the curve were straight nearby. That slope
+also explains a behaviour visible in the results: at low SOC the curve is steep, so one
+voltage reading pins down SOC sharply — which is why the filter recovers from a
+deliberately wrong start within a minute.</p>
+
+<!-- ================================================================ -->
+<h2 id="plant">3 · The simulated cell <span class="file">src/battery_model.py</span></h2>
+<p class="sub">The "physical world" of Part 1. Everything downstream sees only its noisy
+sensors — never its internal state.</p>
+
+<h3>The model, as a circuit</h3>
+<p>A real cell's voltage response to a current step has three visible layers, and the
+equivalent-circuit model gives each one a component:</p>
+
+<div class="flow">
+  <div class="box b-blue"><b>R0 — series resistor</b><span>the <i>instant</i> voltage jump
+  the moment current changes (contacts, electrolyte). Gone the instant current stops.</span></div>
+  <div class="box b-blue"><b>R1‖C1 — fast RC pair</b><span>a "short memory" voltage that
+  builds and fades over ~30 s (charge-transfer at the electrode surfaces)</span></div>
+  <div class="box b-blue"><b>R2‖C2 — slow RC pair</b><span>a "long memory" voltage over
+  ~300 s (lithium diffusing through the electrodes). <b>This is the one that ambushes
+  CC-CV</b> — it keeps rising after the current stops changing.</span></div>
+</div>
+
+<p>Plus a charge reservoir (SOC) and a thermal node: the resistors' waste heat warms one
+lumped mass, which leaks heat to ambient through a thermal resistance.</p>
+
+<div class="eq">
+state x = [z, V1, V2, T] &nbsp;&nbsp;·&nbsp;&nbsp; input I (amps, + = charging)<br><br>
+ż&nbsp;= η·I/Q &emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&nbsp;<i>SOC rises with charge (η = coulombic efficiency, Q = capacity)</i><br>
+V̇ⱼ = −Vⱼ/(RⱼCⱼ) + I/Cⱼ &emsp;&emsp;<i>each RC voltage decays toward its steady value I·Rⱼ</i><br>
+Ṫ&nbsp;= (Q̇ − (T−T_amb)/R_th)/C_th &emsp;<i>heat in vs heat leaked out</i><br>
+Q̇&nbsp;= I²R0 + V1²/R1 + V2²/R2 &emsp;&emsp;<i>waste heat from all three resistors</i><br><br>
+measured: &nbsp;V_t = OCV(z) + I·R0 + V1 + V2 &nbsp;(+ noise) &emsp;&emsp; T (+ noise)
+</div>
+
+<table>
+<tr><th>symbol</th><th>meaning</th><th>value here</th></tr>
+<tr><td>z</td><td>state of charge, 0–1</td><td>starts at 0.20</td></tr>
+<tr><td>V1, V2</td><td>polarization voltages — the RC pairs' "memory"</td><td>0 at rest</td></tr>
+<tr><td>T</td><td>cell temperature</td><td>ambient 25 °C (32 °C in the hot scenario)</td></tr>
+<tr><td>Q</td><td>capacity</td><td>3 Ah — so 10 A is an aggressive 3.3C</td></tr>
+<tr><td>OCV(z)</td><td>open-circuit voltage curve, ~3.0 V empty → 4.2 V full</td>
+<td>degree-6 polynomial fit; the model's one nonlinearity</td></tr>
+<tr><td>τ₁=R1C1, τ₂=R2C2</td><td>RC time constants</td><td>30 s, 300 s</td></tr>
+<tr><td>R_th·C_th</td><td>thermal time constant</td><td>~135 s — slow, hence worth predicting</td></tr>
+</table>
+
+<div class="why"><b>Why these numbers matter:</b> the parameters are chosen so that at
+full current the voltage limit, the temperature limit <i>and</i> the current limit all
+become active during one charge — steady 10 A produces ~0.5 V of overpotential and ~15 °C
+of self-heating. A control problem is only interesting where constraints bind.</div>
+
+<pre><i># OCV is fitted once and evaluated with Horner's rule — plain × and + only,</i>
+<i># so the SAME code runs on numbers (plant, EKF) and on CasADi symbols (MPC).</i>
+
+<em>class</em> BatteryPlant:
+    <em>def</em> step(I, dt):
+        <i># classic Runge-Kutta 4: sample the derivative at 4 sub-points,</i>
+        <i># blend — 4th-order accurate, no drift at these timescales</i>
+        k1 = f(x);  k2 = f(x + dt/2·k1);  k3 = f(x + dt/2·k2);  k4 = f(x + dt·k3)
+        x += dt/6 · (k1 + 2k2 + 2k3 + k4)
+
+    <em>def</em> measure(I):
+        <em>return</em> OCV(z) + I·R0 + V1 + V2 + gauss(0, 5 mV),   T + gauss(0, 0.2 °C)
+        <b># the only two numbers the estimator and controller ever receive</b></pre>
+
+<!-- ================================================================ -->
+<h2 id="ekf">4 · The estimator <span class="file">src/ekf.py</span></h2>
+<p class="sub">Implements the §2 recipe on the circuit model. Estimates [z, V1, V2];
+temperature has its own sensor so it stays out of the filter.</p>
+
+<h3>One full cycle, annotated</h3>
+<pre><i># Discrete model (EXACT for constant current over dt — not an approximation):</i>
+z⁺  = z + (η·dt/Q)·I                    <i># Coulomb counting</i>
+Vⱼ⁺ = aⱼ·Vⱼ + Rⱼ(1−aⱼ)·I ,  aⱼ = e^(−dt/τⱼ)   <i># RC decay toward I·Rⱼ</i>
+
+F = diag(1, a1, a2)          <i># sensitivity of next state to current state — constant</i>
+H = [dOCV/dz, 1, 1]          <b># sensitivity of measured voltage to the state —</b>
+                             <b># re-evaluated each step at the current z: the "Extended" part</b>
+
+<em>def</em> step(I, V_measured):
+    <i>— PREDICT —</i>
+    x⁻ = model(x, I)                    <i># where the model thinks we went</i>
+    P⁻ = F·P·Fᵀ + Q_noise               <i># uncertainty grows: model isn't perfect</i>
+
+    <i>— UPDATE —</i>
+    y = V_measured − V_expected(x⁻, I)  <i># "innovation": surprise in the voltage</i>
+    S = H·P⁻·Hᵀ + R_noise               <i># how much surprise was expected anyway</i>
+    K = P⁻·Hᵀ / S                       <b># Kalman gain: trust ratio, computed not tuned</b>
+    x = x⁻ + K·y                        <i># correct the estimate toward reality</i>
+    P = (I − K·H)·P⁻                    <i># uncertainty shrinks: we just learned something</i></pre>
+
+<h3>Worked moment — the wrong start</h3>
+<p>In the demos the filter is initialized at 35% SOC while the truth is 20% — a 15-point
+error, as if the BMS rebooted with a stale value. At 20% SOC the OCV slope is steep
+(~1 V per unit SOC), so the first voltage reading is ~90 mV lower than the estimate
+predicts. That huge innovation, multiplied by a large initial gain (the filter was
+<i>told</i> its start was uncertain via P₀), slams the estimate most of the way to truth
+in a handful of steps; it settles under 0.2% error within a minute.</p>
+
+<h3>The three tuning knobs</h3>
+<table>
+<tr><th>knob</th><th>meaning</th><th>raise it →</th></tr>
+<tr><td>Q_noise</td><td>how much the model is distrusted per step</td><td>reacts faster
+to voltage, jitters more</td></tr>
+<tr><td>R_noise</td><td>how much the voltage sensor is distrusted</td><td>smoother but
+slower to correct drift</td></tr>
+<tr><td>P₀</td><td>initial uncertainty</td><td>allows big early corrections (used to
+recover from the wrong start)</td></tr>
+</table>
+
+<!-- ================================================================ -->
+<h2 id="nmpc">5 · The charging controller <span class="file">src/nmpc.py</span></h2>
+<p class="sub">The §1 recipe, instantiated: every 5 s, plan 100 s of current, apply 5 s of it.</p>
+
+<h3>What the optimizer controls, sees, and must respect</h3>
+<div class="flow">
+  <div class="box b-red"><b>decides</b><span>U = 5 current moves (after which the plan
+  holds the last value — "move blocking": fewer unknowns, faster solve, smoother output)<br>
+  + slack variables sV, sT per predicted step</span></div>
+  <div class="box b-red"><b>given</b><span>x&#770; = [z, V1, V2] from the EKF + measured T ·
+  the previous applied current (for the smoothness term) · the target z_ref = 0.80</span></div>
+  <div class="box b-red"><b>predicts with</b><span>the same discrete equations as the EKF
+  (so estimator and controller agree on the physics), Np = 20 steps ahead</span></div>
+</div>
+
+<h3>The cost function, term by term</h3>
+<div class="eq">
+J = Σₖ [ w_soc·(zₖ−z_ref)² + w_pol·(V1ₖ+V2ₖ)² + w_temp·max(0,Tₖ−T_soft)²
++ w_dI·(uₖ−uₖ₋₁)² ] &nbsp;+&nbsp; w_term·(z_Np−z_ref)² &nbsp;+&nbsp; Σₖ [ ρ·(sVₖ²+sTₖ²) + ρ_lin·sVₖ ]
+</div>
+<table>
+<tr><th>term</th><th>plain English</th><th>raise its weight →</th></tr>
+<tr><td>(zₖ − z_ref)²</td><td>"you are not at 80% yet" — charged every predicted step, so
+sooner is cheaper</td><td>harder, faster charging</td></tr>
+<tr><td>(V1ₖ + V2ₖ)²</td><td>internal overpotential — the electrochemical stress linked to
+lithium plating</td><td>gentler current, longer cell life, slower charge</td></tr>
+<tr><td>max(0, Tₖ − 40°C)²</td><td>penalty that switches on above a soft threshold —
+"being warm is fine, being hot is expensive"</td><td>backs off earlier from the thermal
+ceiling</td></tr>
+<tr><td>(uₖ − uₖ₋₁)²</td><td>change of current between steps</td><td>smoother actuation,
+less ripple</td></tr>
+<tr><td>w_term·(z_Np − z_ref)²</td><td>extra weight on where the horizon <i>ends</i> —
+"finish the job"</td><td>stronger pull to complete the charge</td></tr>
+<tr><td>ρ·s² (+ ρ_lin·sV)</td><td>price of bending the soft limits</td><td>slacks stay at
+zero unless physically unavoidable</td></tr>
+</table>
+<p>The presets are just weight vectors: <b>fast_charge</b> (w_pol = w_temp = 0),
+<b>health_aware</b> (w_pol = 60, w_temp = 10), <b>soc_tracking</b>, <b>load_following</b>.
+Scenario C in the report is literally the same controller with a different weight file.</p>
+
+<h3>Constraints</h3>
+<table>
+<tr><th>constraint</th><th>type</th><th>why</th></tr>
+<tr><td>−10 A ≤ u ≤ +10 A (demos: 0 ≤ u, no discharging)</td><td><b>hard</b></td>
+<td>hardware rating — physically unbreakable, so modelled as unbreakable</td></tr>
+<tr><td>|uₖ − uₖ₋₁| ≤ 3 A per step</td><td><b>hard</b></td><td>a real charger can't slew
+instantly; also suppresses ripple when riding a limit</td></tr>
+<tr><td>2.5 V ≤ V_t ≤ <b>4.18</b> V</td><td>soft</td><td>4.18 not 4.20: a deliberate
+<b>back-off</b> — the controller's Euler prediction vs the plant's RK4 reality differ by
+millivolts, and the margin absorbs that, so the <i>true</i> cell never crosses 4.20</td></tr>
+<tr><td>0 °C ≤ T ≤ <b>44.5</b> °C</td><td>soft</td><td>same back-off logic against the
+true 45 °C limit</td></tr>
+</table>
+
+<h3>How the solve happens, and what happens if it fails</h3>
+<pre><i># Built ONCE at startup (CasADi Opti stack):</i>
+unroll the model Np steps  →  every predicted z, V1, V2, T, V_t becomes a formula
+                              in the decision variables U and the initial state
+attach cost + constraints  →  one nonlinear program (NLP)
+hand to <b>IPOPT</b>             →  interior-point solver; CasADi supplies exact
+                              derivatives by automatic differentiation
+
+<i># Every 5 s at runtime:</i>
+set x&#770; from EKF, u_prev, z_ref     <i># just parameter values — no rebuild</i>
+warm-start from last solution      <i># previous plan shifted ≈ great first guess</i>
+solve (typ. 10–50 ms)              <i># well inside the 5 s budget</i>
+<em>if</em> solver fails:                   <b># graceful degradation, never a crash:</b>
+    take its best iterate, clip to the hard current bounds, apply that
+<em>return</em> U[0]                       <i># first move only — receding horizon</i></pre>
+
+<div class="why"><b>Why a 100 s horizon specifically?</b> The thermal time constant is
+~2 minutes. With a shorter horizon the controller cannot see the temperature ceiling
+approaching until it is too late to taper smoothly — an early version with a 20 s horizon
+produced chattering current for exactly this reason. Matching the horizon to the slowest
+dynamics you must respect is the design rule.</div>
+
+<!-- ================================================================ -->
+<h2 id="loop">6 · The closed loop &amp; the baseline <span class="file">src/simulate.py</span></h2>
+
+<h3>One tick of the simulation, in order</h3>
+<div class="flow">
+  <div class="box b-blue"><b>1 · sensors</b><span>plant reports noisy V_t and T under the
+  <i>currently flowing</i> current</span></div>
+  <div class="arr">→</div>
+  <div class="box b-green"><b>2 · estimate</b><span>EKF consumes (previous current,
+  new voltage) → fresh x&#770;</span></div>
+  <div class="arr">→</div>
+  <div class="box b-red"><b>3 · decide</b><span>policy (MPC or CC-CV) picks the next
+  current I</span></div>
+  <div class="arr">→</div>
+  <div class="box b-blue"><b>4 · act &amp; advance</b><span>log, then the plant integrates
+  dt seconds under I</span></div>
+</div>
+
+<p>Three honesty rules are enforced by construction: the controller and estimator receive
+<b>only</b> step-1 outputs (never the plant's true state); time-to-80% is judged on the
+<b>true</b> SOC (an estimator that fools itself doesn't get credit); and limit violations
+are judged on the <b>noise-free</b> voltage, so sensor noise can neither create nor hide a
+violation.</p>
+
+<h3>The adversary: CC-CV, and why it overshoots</h3>
+<pre><em>def</em> cccv(V_measured, z&#770;):
+    <em>if</em> z&#770; ≥ 0.80:                     <em>return</em> 0            <i># done — stop</i>
+    <em>if</em> V_measured &lt; V_max − 0.10:    <em>return</em> I_max        <i># CC: full blast</i>
+    <em>else</em>:                             <i># CV: proportional fold-back inside a 100 mV band</i>
+        <em>return</em> clip(I_prev − 150·(V_measured − (V_max − 0.10)), 0, I_max)</pre>
+<p>Why it can't help nicking the limit: the slow RC voltage V2 (τ = 300 s) is still
+<i>rising</i> from the minutes of full current when the terminal voltage first touches the
+fold-back band. The rule reacts to the measured sum, but the sum has momentum. The report
+shows this is robust — faster loops and safety margins only trade the violation away for
+extra charge time. The MPC never faces the ambush because its model contains V2: it knows
+the momentum exists and starts tapering before the crossing.</p>
+
+<!-- ================================================================ -->
+<h2 id="pybamm">7 · The wrong-model stress test <span class="file">src/pybamm_plant.py · run_pybamm_demo.py</span></h2>
+
+<p>Every result so far had one weakness: the controller's internal model and the plant
+were the same family of equations. Real controllers never enjoy that. So the plant is
+swapped for <b>PyBAMM's SPMe</b> — a partial-differential-equation electrochemical model
+of a real LG M50 cell (lithium concentrations diffusing through electrode particles,
+concentration-dependent voltage, nonlinear overpotentials) — while EKF and MPC keep
+thinking in the little 4-state circuit model. Nothing about the controller is retrained;
+it is simply wrong now, and the question is whether feedback absorbs the wrongness.</p>
+
+<h3>Auto-calibrating a rough circuit model from the electrochemical cell</h3>
+<div class="flow">
+  <div class="box b-violet"><b>OCV curve</b><span>discharge at C/20 — so slow that
+  overpotentials ≈ 0 and terminal voltage ≈ OCV; fit a polynomial to V(SOC)</span></div>
+  <div class="arr">+</div>
+  <div class="box b-violet"><b>R0</b><span>apply a 0.5 s current pulse; the <i>instant</i>
+  voltage jump ÷ current = series resistance (24 mΩ found)</span></div>
+  <div class="arr">+</div>
+  <div class="box b-violet"><b>thermal C_th, R_th</b><span>500 s of 10 A charging; fit the
+  classic first-order rise T(t) = T_amb + ΔT(1−e^{−t/τ})</span></div>
+  <div class="arr">→</div>
+  <div class="box b-gray"><b>kept WRONG on purpose</b><span>the RC pairs stay at nominal
+  guesses — genuine structural mismatch remains</span></div>
+</div>
+
+<p>Outcome (report §Part 1): EKF tracks the true electrochemical SOC within 2–4% (a
+bounded bias — the honest price of a wrong model — not a drift), MPC charges in ~29 min
+at 44.8 °C peak, CC-CV overheats to 49.4 °C and overshoots to 4.30 V. One practical
+detail: PyBAMM's sign convention is opposite (positive = discharge), so the wrapper
+negates currents at the boundary — the most common source of silent bugs in
+battery code is handled in exactly one place.</p>
+
+<!-- ================================================================ -->
+<h2 id="bess">8 · The grid dispatcher <span class="file">src/bess_dispatch.py</span></h2>
+<p class="sub">Same receding-horizon loop, new tier: the state is one number (stored
+energy), the objective is money, the horizon is a day.</p>
+
+<h3>The economics in one paragraph</h3>
+<p>Electricity prices swing daily — cheap at midday (solar flood), expensive in the
+evening ramp. A battery buys low and sells high. Two frictions eat the margin: the round
+trip only returns 88% of the energy (so the sell price must beat the buy price by ~14%
+just to break even), and every cycle consumes a sliver of the battery's finite life —
+which is a real cost even though no invoice arrives that day. The health-aware dispatcher
+is simply the one that puts that second cost <i>into the objective</i>.</p>
+
+<h3>The model and the objective</h3>
+<div class="eq">
+SOCₖ₊₁ = SOCₖ + (η_c·P_ch,ₖ − P_dis,ₖ/η_d)·Δt/E_cap &emsp;&emsp; η_c = η_d = √0.88<br><br>
+maximize&nbsp; J = Σₖ [ π_k·(PVₖ − P_ch,ₖ + P_dis,ₖ) − λ_thr·(P_ch,ₖ+P_dis,ₖ) − λ_C·(P_ch,ₖ²+P_dis,ₖ²) ]·Δt
+</div>
+<table>
+<tr><th>symbol</th><th>meaning</th></tr>
+<tr><td>π_k</td><td>market price in interval k [$/MWh]</td></tr>
+<tr><td>PVₖ</td><td>solar output [MW] — sold at π_k whatever the battery does (no export
+limit), so it never changes the <i>optimal</i> battery plan</td></tr>
+<tr><td>P_ch, P_dis</td><td>charge / discharge power [MW] — the decisions; 0…10 MW,
+SOC kept in 10–90%</td></tr>
+<tr><td>λ_thr</td><td><b>wear price</b>: $ per MWh cycled. Calibrated, not tuned:
+replacement $3M ÷ (2 × 6,000-cycle life × 20 MWh) ≈ <b>$12–15/MWh</b></td></tr>
+<tr><td>λ_C</td><td>optional quadratic penalty — discourages high C-rate (I²R heating,
+peak stress); used in the pack-health figure</td></tr>
+</table>
+<p>With λ_C = 0 everything is linear → a linear program: HiGHS finds the exact optimum of
+a 96-interval day in ~1 ms. The wear term has a beautifully simple effect in an LP: a
+trade only happens if the price spread clears efficiency losses <i>plus 2·λ_thr</i> —
+uneconomic micro-cycles simply vanish from the plan.</p>
+
+<h3>The four strategies (all executed on the same true day)</h3>
+<table>
+<tr><th>strategy</th><th>information it gets</th><th>what it does</th></tr>
+<tr><td><b>Oracle</b></td><td>the actual day, in advance (impossible)</td><td>LP on the
+truth — the 100% ceiling everything is scored against</td></tr>
+<tr><td><b>Day-ahead LP</b></td><td>yesterday's forecast of today</td><td>optimizes on
+the forecast, then executes that schedule <i>no matter what happens</i></td></tr>
+<tr><td><b>Window heuristic</b></td><td>day-ahead prices</td><td>a strong operator's
+rule: charge flat-out through the cheapest window long enough to fill, discharge through
+the priciest window long enough to empty</td></tr>
+<tr><td><b>Receding MPC</b></td><td>day-ahead + intraday updates</td><td>re-solves the LP
+every hour on the freshest forecast from the current SOC; applies the next 4 × 15-min
+moves</td></tr>
+</table>
+
+<pre><i># the honesty layer: EVERY schedule passes through the same executor,</i>
+<i># which enforces physics on the true day —</i>
+<em>def</em> execute(schedule, true_pv, true_price):
+    <em>for</em> k:
+        p_ch  = min(schedule.ch[k],  room_left_to_SOC_max / (η_c·Δt))
+        p_dis = min(schedule.dis[k], energy_above_SOC_min · η_d / Δt)
+        SOC += (η_c·p_ch − p_dis/η_d)·Δt/E
+        revenue += true_price[k] · (true_pv[k] − p_ch + p_dis) · Δt
+    <i># a plan built on a wrong forecast executes into walls — and pays for it</i></pre>
+
+<!-- ================================================================ -->
+<h2 id="longrun">9 · The 150-day fair test <span class="file">run_bess_longrun.py</span></h2>
+
+<h3>How uncertainty is modelled — the part that decides the whole result</h3>
+<p>Every strategy's score is a function of what it knows and when. The information
+structure, per sampled day:</p>
+<div class="flow">
+  <div class="box b-amber"><b>the true day</b><span>climatology × random cloud fields ×
+  price scaling × peak-timing shift (± 1.5 h) × occasional evening spike</span></div>
+  <div class="arr">→</div>
+  <div class="box b-amber"><b>day-ahead forecast</b><span>0.45·truth + 0.55·climatology +
+  noise — the market's genuinely limited advance knowledge</span></div>
+  <div class="arr">→</div>
+  <div class="box b-amber"><b>intraday view at time k</b><span>the past = known; the next
+  ~1–2 h = truth + irreducible noise; beyond that it fades back to the day-ahead
+  view (exponential blend)</span></div>
+</div>
+<p>So even the MPC can never fully know the evening peak in advance — which is why it
+lands at ~92% of oracle, not ~100%. The ~8% left on the table is the price of physics
+having a future no one has measured yet.</p>
+
+<pre><em>for</em> each of 150 sampled days:
+    build truth, day-ahead, near-term noise
+    oracle    = execute(LP(truth))
+    day-ahead = execute(LP(day-ahead forecast))          <i># locked</i>
+    heuristic = execute(windows(day-ahead prices))       <i># locked</i>
+    <em>for</em> k = 0, 4, 8, …:                                  <i># MPC: hourly re-plan</i>
+        plan = LP( intraday_view(k),  from current SOC,  λ )
+        execute plan[0:4]                                <i># 4 × 15-min moves</i>
+
+    <i># scoring — PV sales are identical for every strategy (no export limit),</i>
+    <i># so they are removed from both sides before computing capture:</i>
+    <b>capture = (revenue − PV_rev) / (oracle − PV_rev)</b>     <i># "battery-only %"</i></pre>
+
+<table>
+<tr><th>strategy</th><th>battery-only capture</th><th>reading</th></tr>
+<tr><td>day-ahead LP (locked)</td><td>79.0% (σ 7.9)</td><td>optimization without updates
+is hostage to its forecast</td></tr>
+<tr><td>window heuristic</td><td>76.0% (σ 6.9)</td><td>strong — and giving it hourly
+updates makes it slightly <i>worse</i> (tested): re-picking windows myopically churns</td></tr>
+<tr><td>MPC, λ = 0</td><td><b>91.9%</b> (σ 3.0)</td><td>re-planning + foresight;
++$538/day over the heuristic</td></tr>
+<tr><td>MPC, λ = 15</td><td>90.1% (σ 2.7)</td><td>gives up ~1% of total revenue,
+cycles 66% less (3.23 → 1.09 EFC/day)</td></tr>
+</table>
+
+<!-- ================================================================ -->
+<h2 id="degrade">10 · The degradation proof <span class="file">run_cell_degradation_proof.py</span></h2>
+<p class="sub">The λ wear price claims to protect the battery. This experiment checks the
+claim against electrochemistry rather than accounting.</p>
+
+<h3>The chain of reasoning</h3>
+<div class="flow">
+  <div class="box b-teal"><b>1 · two dispatches</b><span>the same MPC on the same day, λ=0
+  vs λ=15 → two pack power schedules (3.84 vs 1.20 equivalent full cycles incl. the
+  overnight buy-back)</span></div>
+  <div class="arr">→<small>map</small></div>
+  <div class="box b-violet"><b>2 · one cell</b><span>every cell in a series string
+  experiences the pack's SOC swing — so the cell replays the pack's SOC path:
+  I_cell = ΔSOC · Q_cell/Δt</span></div>
+  <div class="arr">→<small>28 days</small></div>
+  <div class="box b-violet"><b>3 · aging physics</b><span>PyBAMM SPM with the O'Kane 2022
+  degradation stack (below)</span></div>
+  <div class="arr">→</div>
+  <div class="box b-gray"><b>4 · verdict</b><span>lithium-inventory loss per day,
+  <i>minus a resting cell's</i> — isolating the damage the dispatch is responsible
+  for</span></div>
+</div>
+
+<h3>What the aging model actually simulates</h3>
+<table>
+<tr><th>mechanism</th><th>intuition</th><th>driven by</th></tr>
+<tr><td><b>SEI growth</b></td><td>a passive film on the negative electrode that thickens
+forever, like rust — each bit of growth permanently traps lithium</td><td>time,
+temperature, SOC (calendar aging — happens even at rest)</td></tr>
+<tr><td><b>particle cracking</b></td><td>electrode particles swell and shrink as lithium
+moves in and out; repeated flexing fatigues them like a bent paperclip</td><td>cycling —
+depth and rate of SOC swings</td></tr>
+<tr><td><b>SEI on cracks</b></td><td>every fresh crack exposes bare surface, and new
+"rust" immediately grows there — the coupling that makes <i>cycling</i> cost
+lithium</td><td>both</td></tr>
+</table>
+
+<p>The resting cell measures the first row alone; profile-minus-resting isolates the
+dispatch-attributable share. Result: <b>0.00020 %/day (economic) vs 0.00006 %/day
+(health-aware) — 3.3× slower, where the optimizer's cycle accounting predicted 3.2×</b>,
+for 0.7% revenue given up on the replayed day. The honest caveat: calendar aging
+dominates the absolute rate — dispatch controls the cycling share of aging, not the
+clock.</p>
+
+<h3>The LFP companion <span class="file">run_lfp_degradation.py</span></h3>
+<p>The well-parameterized degradation cell above is NMC, while grid packs are typically
+LFP. Three answers, in the companion script. <b>Structurally</b>: every modelled aging
+mechanism (rows of the table above) lives on the <i>graphite anode</i> — which LFP cells
+share; the LFP cathode mostly just degrades <i>less</i>. <b>Hybrid physics</b>: a PyBAMM
+cell assembled from Prada2013's LFP cathode + electrolyte with the entire O'Kane graphite
+anode (aging parameters included) grafted on — correct flat LFP voltage window, same
+anode mechanisms. <b>Published empirical structure</b>: Wang et al. 2011's graphite-LFP
+cycle-fade law (loss ∝ throughput^0.55) plus a depth-of-discharge-weighted variant via a
+rainflow-style cycle count, applied to the same two dispatch profiles.</p>
+
+<table>
+<tr><th>method</th><th>economic ÷ health-aware aging ratio</th></tr>
+<tr><td>dispatch EFC accounting (the optimizer's own prediction)</td><td>3.2×</td></tr>
+<tr><td>NMC cell physics (main proof)</td><td>3.3×</td></tr>
+<tr><td>LFP hybrid physics</td><td>3.3×</td></tr>
+<tr><td>LFP empirical — cycle-life ratio (≈2.6 → 8.3 yr)</td><td>3.2×</td></tr>
+<tr><td>LFP empirical — deep-cycle-weighted damage (honest sensitivity)</td><td>1.8×</td></tr>
+</table>
+<p>The last row is the nuance: models that punish <i>deep</i> cycles disproportionately
+narrow the gap, because the health-aware dispatch keeps its one deep evening cycle and
+sheds the shallow ones. Large and robust either way — and consistent across two
+chemistries and three methodologies.</p>
+
+<pre><em>for</em> profile <em>in</em> {economic, health-aware, resting}:
+    dsoc = diff(pack SOC path) + gentle ≤0.2C overnight buy-back    <i># day repeats cleanly</i>
+    cell = PyBaMM_SPM(OKane2022, SEI + cracking + SEI-on-cracks, thermal)
+    <em>for</em> day <em>in</em> 1…28:
+        <em>for</em> each 15-min block: cell.step(I = −dsoc·Q_cell/Δt)
+        record LLI(day)                     <i># loss of lithium inventory ≈ capacity fade</i>
+aging_rate = slope(LLI, last half)          <i># SEI grows ~√t: early days overstate the trend</i>
+dispatch_share = aging_rate(profile) − aging_rate(resting)</pre>
+
+<!-- ================================================================ -->
+<h2 id="tuning">11 · Automatic tuning <span class="file">scripts/tune_weights_optuna.py</span></h2>
+<p>Choosing MPC weights is usually folklore. Here it is made mechanical: a weight set is
+<i>scored</i> by running the full closed-loop simulation and reading off charge time plus
+heavy penalties for any violation — then a Bayesian optimizer (Optuna TPE) proposes the
+next weights to try, learning from every previous score.</p>
+<pre><em>def</em> score(w_soc, w_term, w_dI):
+    log = closed_loop_simulation(weights)           <i># the simulator IS the objective</i>
+    <em>return</em> minutes_to_80%
+         + 200·max(0, T_peak − 45.0)               <i># $-scale penalty per °C over</i>
+         + 200·max(0, V_peak − 4.2)                <i># and per volt over</i>
+
+study = optuna.TPE();  study.optimize(score, n_trials=16)
+<i># found: 13.5 min vs 14.4 hand-tuned (−6.4%), zero violations —</i>
+<i># with LOWER terminal weight + MORE smoothing than intuition suggested</i></pre>
+
+<!-- ================================================================ -->
+<h2 id="tests">12 · What the 22 tests actually check <span class="file">tests/</span></h2>
+<p>The rule: never test the code against itself — test it against physics or control
+behaviour that can be derived by hand on paper.</p>
+<table>
+<tr><th>file</th><th>the guarantees</th></tr>
+<tr><td><code>test_battery_model.py</code> (8)</td><td>OCV curve is monotonic and hits its
+endpoints · SOC obeys Coulomb counting exactly · each RC voltage settles at I·R · steady
+temperature equals T_amb + Q̇·R_th · charge/discharge move SOC the right way</td></tr>
+<tr><td><code>test_ekf.py</code> (5)</td><td>converges from a deliberately wrong start
+(both charging and discharging) · stays exact when started exact with no noise · reported
+uncertainty shrinks · covariance stays positive (a classic failure mode)</td></tr>
+<tr><td><code>test_nmpc.py</code> (5)</td><td>far below target → commands ≈ max current ·
+at target → ≈ zero · above target → discharges · never exceeds the hard bound ·
+solver reports optimal</td></tr>
+<tr><td><code>test_closed_loop.py</code> (4)</td><td>EKF converges <i>inside</i> the loop ·
+MPC reaches target with zero V/T/I violations · MPC beats CC-CV on the thermal scenario ·
+health-aware weights measurably reduce polarization</td></tr>
+</table>
+
+<!-- ================================================================ -->
+<h2 id="glossary">13 · Glossary</h2>
+<table>
+<tr><td><b>SOC</b></td><td>state of charge — the fuel gauge, 0–100%. Not measurable;
+must be estimated.</td></tr>
+<tr><td><b>OCV</b></td><td>open-circuit voltage — the voltage after a long rest; a known
+function of SOC and the estimator's anchor to reality.</td></tr>
+<tr><td><b>polarization / overpotential</b></td><td>extra voltage that appears under
+current and fades after — the cell's "strain under effort", and a proxy for plating
+stress.</td></tr>
+<tr><td><b>C-rate</b></td><td>current relative to capacity: 1C empties/fills in one hour.
+Part 1 charges at up to 3.3C; the grid battery never exceeds 0.5C.</td></tr>
+<tr><td><b>CC-CV</b></td><td>constant-current-then-constant-voltage — the standard
+reactive charging rule; the baseline MPC must beat.</td></tr>
+<tr><td><b>horizon (Np)</b></td><td>how many steps ahead the MPC predicts. Here: 20 × 5 s
+= 100 s (cell), rest-of-day at 15-min steps (grid).</td></tr>
+<tr><td><b>receding horizon</b></td><td>apply the plan's first move, slide the window,
+re-plan. The mechanism that turns planning into feedback.</td></tr>
+<tr><td><b>slack variable</b></td><td>a helper the optimizer may use to bend a soft limit
+at a steep cost — buys guaranteed solvability.</td></tr>
+<tr><td><b>EKF</b></td><td>extended Kalman filter — optimal predictor-corrector state
+estimator, "extended" = re-linearized around the current estimate.</td></tr>
+<tr><td><b>NLP / LP</b></td><td>nonlinear / linear program — the mathematical form of the
+optimization; solved by IPOPT / HiGHS respectively.</td></tr>
+<tr><td><b>EFC</b></td><td>equivalent full cycles — total energy throughput ÷ (2 ×
+capacity); the odometer of battery wear.</td></tr>
+<tr><td><b>LLI</b></td><td>loss of lithium inventory — lithium permanently trapped in
+side-reactions; tracks capacity fade in the degradation model.</td></tr>
+<tr><td><b>SEI</b></td><td>solid-electrolyte interphase — the film whose growth consumes
+lithium; grows with time (calendar) and with fresh crack surface (cycling).</td></tr>
+<tr><td><b>derating</b></td><td>the BMS shrinking the pack's allowed power/SOC window to
+protect its weakest cell — how cell-level knowledge constrains grid-level decisions.</td></tr>
+</table>
+
+<h2>Run everything</h2>
+<pre>pip install numpy scipy matplotlib casadi pytest "pybamm==24.9.0" optuna
+
+python3 run_demo.py all                    <i># Part 1: scenarios A/B/C + figures</i>
+python3 run_pybamm_demo.py calib|mpc|cccv|plot   <i># Part 1 on the electrochemical cell</i>
+python3 run_bess_demo.py                   <i># Part 2: one-day mechanism</i>
+python3 run_bess_longrun.py 150            <i># Part 2: the fair 150-day test</i>
+python3 run_cell_degradation_proof.py 28   <i># Part 2 → Part 1: the aging proof (NMC)</i>
+python3 run_lfp_degradation.py 28          <i># LFP companion: hybrid + empirical overlay</i>
+python3 -m pytest tests/ -v                <i># 22/22</i></pre>
+
+</body>
+</html>
